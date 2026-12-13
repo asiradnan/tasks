@@ -28,8 +28,8 @@ export default function RootLayout({ children }) {
               <div className="flex justify-between items-center mb-6">
                 <div className="flex items-center gap-3">
                   <Image
-                    src="/checklist.svg"
-                    alt="Checklist Logo"
+                    src="/logo.svg"
+                    alt="Asir Tasks Logo"
                     width={40}
                     height={40}
                     priority
