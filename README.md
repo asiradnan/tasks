@@ -1,4 +1,4 @@
-# <img src="./public/checklist.png" alt="Checklist Icon" height="24" style="vertical-align: center;"> Asir Tasks
+# <img src="./public/logo.png" alt="Checklist Icon" height="24" style="vertical-align: center;"> Asir Tasks
 
 Web version of Asir Tasks. Built using Next.js and Tailwind CSS. Manage your tasks with due dates, sync across devices (web and android), and switch between light and dark themes.
 
