@@ -1,25 +1,62 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Card } from '@/components/ui/card';
+import Image from 'next/image';
+import Link from 'next/link';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import TodoItem from '@/components/TodoItem';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import DatePicker from '@/components/DatePicker.js';
-import { toast } from 'sonner';
 import TimePickerDemo from '@/components/TimePicker.js';
-import { PlusCircle } from 'lucide-react';
+import ThemeToggle from '@/components/ThemeToggle';
+import { toast } from 'sonner';
+import {
+  ArrowLeft,
+  Calendar as CalendarIcon,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Info,
+  Plus,
+  RefreshCw,
+  Search,
+  SearchX,
+  UserRound,
+  X,
+} from 'lucide-react';
 import axios from 'axios';
+import {
+  classifyTaskSection,
+  combineDateAndTimeMs,
+  compareActiveTasks,
+  compareCompletedTasks,
+  dateStringToLocalMidnightMs,
+  formatRelativeDate,
+  formatTimeDisplay,
+  SECTION_LABELS,
+  SECTION_ORDER,
+  TASK_SECTION,
+  timeStringToMs,
+  todayMidnightMs,
+  toLocalDateString,
+  tomorrowMidnightMs,
+} from '@/lib/dateUtils';
 
 const API_BASE_URL = 'https://tasksbackend.asiradnan.com/api/tasks/';
+const MAX_TASK_NAME_LENGTH = 100;
+const REMINDER_GRACE_WINDOW_MS = 2 * 60 * 1000;
 
 function getCookie(name) {
   if (typeof document === 'undefined') return null;
   const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
-  if (match) return match[2];
-  return null;
+  return match ? match[2] : null;
 }
 
 const api = axios.create({
@@ -28,47 +65,97 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  config.headers['X-CSRFToken'] = getCookie("csrftoken");
+  config.headers['X-CSRFToken'] = getCookie('csrftoken');
   return config;
 });
 
-const getDueTime = (t) => {
-  if (t.date != null && t.time != null) return t.date + t.time;
-  if (t.date != null) return t.date;
-  if (t.time != null) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return today.getTime() + t.time;
+function extractApiErrorMessage(error, fallback = 'Failed to perform action') {
+  const data = error?.response?.data;
+  if (!data) return fallback;
+  if (typeof data === 'string') return data;
+  if (typeof data.detail === 'string') return data.detail;
+  if (typeof data === 'object') {
+    for (const value of Object.values(data)) {
+      if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+      if (typeof value === 'string') return value;
+    }
   }
-  return Infinity;
-};
+  return fallback;
+}
 
 export default function TodoList() {
   const [newTodo, setNewTodo] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [dueTime, setDueTime] = useState('');
   const [todos, setTodos] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
   const [isInputError, setIsInputError] = useState(false);
-  const lastFetchTime = useRef(Date.now());
+
+  // Search & About UI state (matching Android top app bar)
+  const [isSearchActive, setIsSearchActive] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showAbout, setShowAbout] = useState(false);
+  const searchInputRef = useRef(null);
+
+  // Current timestamp refreshed periodically so Today/Tomorrow/Overdue stay accurate
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const lastFetchTime = useRef(0);
+
+  // Reminder modal + deduplication
+  const [showNotification, setShowNotification] = useState(false);
+  const [currentNotification, setCurrentNotification] = useState(null);
+  const notifiedKeysRef = useRef(new Set());
+  const notificationSound = useRef(null);
 
   useEffect(() => {
-    setLoading(true);
+    if (typeof window !== 'undefined') {
+      notificationSound.current = new Audio('/notification.mp3');
+    }
+  }, []);
+
+  const handleError = useCallback((error, fallbackMessage) => {
+    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+      const currentUrl = encodeURIComponent(window.location.href);
+      window.location.href = `https://accounts.asiradnan.com/users/login?next=${currentUrl}`;
+    } else {
+      toast.error(extractApiErrorMessage(error, fallbackMessage));
+    }
+  }, []);
+
+  const fetchTodos = useCallback(
+    async ({ manual = false } = {}) => {
+      if (manual) setIsRefreshing(true);
+      try {
+        lastFetchTime.current = Date.now();
+        const response = await api.get();
+        setTodos(response.data);
+        setNowMs(Date.now());
+      } catch (error) {
+        handleError(error, 'Failed to load tasks');
+      } finally {
+        setLoading(false);
+        if (manual) setIsRefreshing(false);
+      }
+    },
+    [handleError]
+  );
+
+  useEffect(() => {
     fetchTodos();
 
     const handleFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
-        const now = Date.now();
-        // Fetch if more than 1 minute has passed since last fetch
-        if (now - lastFetchTime.current > 60000) {
+        setNowMs(Date.now());
+        if (Date.now() - lastFetchTime.current > 60_000) {
           fetchTodos();
         }
       }
     };
 
-    // Auto-refresh every 5 minutes if the tab is visible
-    const intervalId = setInterval(() => {
+    const refreshInterval = setInterval(() => {
+      setNowMs(Date.now());
       if (document.visibilityState === 'visible') {
         fetchTodos();
       }
@@ -78,293 +165,652 @@ export default function TodoList() {
     window.addEventListener('focus', handleFocusOrVisible);
 
     return () => {
-      clearInterval(intervalId);
+      clearInterval(refreshInterval);
       document.removeEventListener('visibilitychange', handleFocusOrVisible);
       window.removeEventListener('focus', handleFocusOrVisible);
     };
-  }, []);
+  }, [fetchTodos]);
 
-  const [showNotification, setShowNotification] = useState(false);
-  const [currentNotification, setCurrentNotification] = useState(null);
-  const notificationSound = useRef(typeof window !== 'undefined' ? new Audio('/notification.mp3') : null);
-  // Add this function inside TodoList component
+  // Focus search input when activated
+  useEffect(() => {
+    if (isSearchActive) {
+      searchInputRef.current?.focus();
+    }
+  }, [isSearchActive]);
+
+  // Deduplicated, DST-safe reminder check with background-throttle grace window
   const checkDueTasks = useCallback(() => {
-    const now = new Date();
-    todos.forEach(todo => {
+    const now = Date.now();
+    for (const todo of todos) {
+      if (todo.completed) continue;
+      if (todo.date == null || todo.time == null) continue;
 
-      if (todo.completed) return;
-      if (todo.date != null && todo.time != null) {
-        const dueDateTimeMs = todo.date + todo.time;
-        if (Math.abs(dueDateTimeMs - now.getTime()) < 1000) { // Within 1 second of due time
-          notificationSound.current?.play();
+      const dueMs = combineDateAndTimeMs(todo.date, todo.time);
+      const elapsed = now - dueMs;
+      if (elapsed >= 0 && elapsed <= REMINDER_GRACE_WINDOW_MS) {
+        const key = `${todo.uuid}:${dueMs}`;
+        if (!notifiedKeysRef.current.has(key)) {
+          notifiedKeysRef.current.add(key);
+          notificationSound.current?.play()?.catch(() => {});
           setCurrentNotification(todo);
           setShowNotification(true);
-          console.log(`Notification for ${todo.name} due at ${new Date(dueDateTimeMs).toLocaleString()}`);
         }
       }
-    });
+    }
   }, [todos]);
 
-  // Add this useEffect after the existing useEffect
   useEffect(() => {
-    const interval = setInterval(checkDueTasks, 1000);
+    checkDueTasks();
+    const interval = setInterval(checkDueTasks, 5_000);
     return () => clearInterval(interval);
   }, [checkDueTasks]);
 
-  function handleError(error) {
-    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-      const currentUrl = encodeURIComponent(window.location.href);
-      window.location.href = `https://accounts.asiradnan.com/users/login?next=${currentUrl}`;
-    } else {
-      toast.error("Failed to perform action");
+  // Group and sort tasks identically to Android HomeViewModel + TaskDAO
+  const { sections, completedTodos, totalTaskCount } = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const filtered = query
+      ? todos.filter((t) => t.name.toLowerCase().includes(query))
+      : todos;
+
+    const active = filtered.filter((t) => !t.completed).sort(compareActiveTasks);
+    const completed = filtered.filter((t) => t.completed).sort(compareCompletedTasks);
+
+    const grouped = new Map();
+    for (const task of active) {
+      const section = classifyTaskSection(task.date, nowMs);
+      if (!grouped.has(section)) grouped.set(section, []);
+      grouped.get(section).push(task);
     }
-  }
 
-  const fetchTodos = async () => {
-    try {
-      lastFetchTime.current = Date.now();
-      const response = await api.get();
-      setTodos(response.data);
-    } catch (error) {
-      handleError(error)
-    } finally {
-      setLoading(false);
-    }
-  };
+    const orderedSections = SECTION_ORDER.map((section) => {
+      const tasks = grouped.get(section) || [];
+      return tasks.length > 0 ? { section, tasks } : null;
+    }).filter(Boolean);
 
-  const activeTodos = useMemo(() => {
-    return todos
-      .filter(todo => !todo.completed)
-      .sort((a, b) => getDueTime(a) - getDueTime(b));
-  }, [todos]);
+    return {
+      sections: orderedSections,
+      completedTodos: completed,
+      totalTaskCount: todos.length,
+    };
+  }, [todos, searchQuery, nowMs]);
 
-  const completedTodos = useMemo(() => {
-    return todos
-      .filter(todo => todo.completed)
-      .sort((a, b) => getDueTime(b) - getDueTime(a));
-  }, [todos]);
+  const todayStr = toLocalDateString(todayMidnightMs(nowMs));
+  const tomorrowStr = toLocalDateString(tomorrowMidnightMs(nowMs));
 
-
-  const deleteAllCompletedTasks = async () => {
-    if (actionLoading || !completedTodos.length) return;
-
-    setActionLoading(true);
-    try {
-      await axios.delete(`${API_BASE_URL}/delete_all_completed`, { withCredentials: true })
-      fetchTodos();
-      toast.success('All completed tasks deleted successfully');
-    } catch (error) {
-      handleError(error)
-    } finally {
-      setActionLoading(false);
+  const handleQuickTimeChange = (nextTime) => {
+    setDueTime(nextTime || '');
+    // Match Android: auto-default date to Today when picking a time without a date
+    if (nextTime && !dueDate) {
+      setDueDate(todayStr);
     }
   };
 
   const addTodo = async (e) => {
     e.preventDefault();
-    if (!newTodo.trim() || actionLoading) {
+    const trimmed = newTodo.trim();
+    if (!trimmed) {
       setIsInputError(true);
       toast.warning('Please enter a task name');
       return;
     }
+    if (isAdding) return;
+
     setIsInputError(false);
-    setActionLoading(true);
+    setIsAdding(true);
     try {
-
-      let dateMs = null;
-      let timeMs = null;
-
-      if (dueDate) {
-        const d = new Date(dueDate);
-        d.setHours(0, 0, 0, 0);
-        dateMs = d.getTime();
-      }
-      if (dueTime) {
-        const [h, m] = dueTime.split(':');
-        timeMs = parseInt(h, 10) * 3600000 + parseInt(m, 10) * 60000;
+      const timeMs = dueTime ? timeStringToMs(dueTime) : null;
+      let dateMs = dueDate ? dateStringToLocalMidnightMs(dueDate) : null;
+      if (timeMs != null && dateMs == null) {
+        dateMs = todayMidnightMs();
       }
 
-      await api.post('', { name: newTodo, date: dateMs, time: timeMs });
-      fetchTodos();
+      const response = await api.post('', {
+        name: trimmed,
+        date: dateMs,
+        time: timeMs,
+      });
+
+      if (response?.data?.uuid) {
+        setTodos((prev) => [response.data, ...prev]);
+      } else {
+        await fetchTodos();
+      }
+
       setNewTodo('');
       setDueDate('');
       setDueTime('');
-      toast.success('Task added successfully');
+      setNowMs(Date.now());
+      toast.success('Task added');
     } catch (error) {
-      handleError(error)
+      handleError(error, 'Failed to add task');
     } finally {
-      setActionLoading(false);
+      setIsAdding(false);
     }
   };
 
+  // Optimistic toggle with Undo toast (matching Android HomeViewModel)
+  const toggleTodo = useCallback(
+    async (todo, nextCompleted, { showUndo = true } = {}) => {
+      const previousCompleted = todo.completed;
+      const optimisticMod = Date.now();
 
-  const toggleTodo = async (todo, completed) => {
-    setActionLoading(true);
-    try {
-      await api.put(`${todo.uuid}/`, { ...todo, completed: completed });
-      fetchTodos();
-      toast.success('Task updated successfully');
-    } catch (error) {
-      handleError(error)
-    } finally {
-      setActionLoading(false);
-    }
-  };
+      setTodos((prev) =>
+        prev.map((item) =>
+          item.uuid === todo.uuid
+            ? { ...item, completed: nextCompleted, last_modified: optimisticMod }
+            : item
+        )
+      );
 
-  const deleteTodo = async (uuid) => {
-    setActionLoading(true);
-    try {
-      await api.delete(`${uuid}/`);
-      setTodos(todos.filter(todo => todo.uuid !== uuid));
-      toast.success('Task deleted successfully');
-    } catch (error) {
-      handleError(error)
-    } finally {
-      setActionLoading(false);
-    }
-  };
+      try {
+        const response = await api.patch(`${todo.uuid}/`, {
+          completed: nextCompleted,
+        });
+        if (response?.data?.uuid) {
+          setTodos((prev) =>
+            prev.map((item) => (item.uuid === todo.uuid ? response.data : item))
+          );
+        }
 
-  const editTodo = async (uuid, updates) => {
-    setActionLoading(true);
-    try {
-      if (updates.date === '') {
-        updates.date = null;
+        if (showUndo) {
+          toast(nextCompleted ? 'Task completed' : 'Marked incomplete', {
+            action: {
+              label: 'Undo',
+              onClick: () => {
+                toggleTodo(
+                  { ...todo, completed: nextCompleted },
+                  previousCompleted,
+                  { showUndo: false }
+                );
+              },
+            },
+          });
+        }
+      } catch (error) {
+        setTodos((prev) =>
+          prev.map((item) =>
+            item.uuid === todo.uuid
+              ? { ...item, completed: previousCompleted }
+              : item
+          )
+        );
+        handleError(error, 'Failed to update task');
       }
-      if (updates.time === '') {
-        updates.time = null;
+    },
+    [handleError]
+  );
+
+  const deleteTodo = useCallback(
+    async (uuid) => {
+      try {
+        await api.delete(`${uuid}/`);
+        setTodos((prev) => prev.filter((item) => item.uuid !== uuid));
+        toast.success('Task deleted');
+        return true;
+      } catch (error) {
+        handleError(error, 'Failed to delete task');
+        return false;
       }
+    },
+    [handleError]
+  );
 
-      await api.put(`${uuid}/`, updates);
-      fetchTodos();
-      toast.success('Task updated successfully');
-    } catch (error) {
-      handleError(error)
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const editTodo = useCallback(
+    async (uuid, updates) => {
+      try {
+        const payload = {
+          ...updates,
+          date: updates.date === '' ? null : updates.date,
+          time: updates.time === '' ? null : updates.time,
+        };
+        if (payload.time != null && payload.date == null) {
+          payload.date = todayMidnightMs();
+        }
 
+        const response = await api.patch(`${uuid}/`, payload);
+        if (response?.data?.uuid) {
+          setTodos((prev) =>
+            prev.map((item) => (item.uuid === uuid ? response.data : item))
+          );
+        } else {
+          await fetchTodos();
+        }
+        setNowMs(Date.now());
+        toast.success('Task updated');
+        return true;
+      } catch (error) {
+        handleError(error, 'Failed to update task');
+        return false;
+      }
+    },
+    [fetchTodos, handleError]
+  );
 
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center min-h-[400px]">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
+  const dueDateMs = dueDate ? dateStringToLocalMidnightMs(dueDate) : null;
+  const dueTimeMs = dueTime ? timeStringToMs(dueTime) : null;
 
   return (
-    <Card className="w-full max-w-2xl mx-auto p-2 sm:p-4 pb-8 sm:mt-0 mt-4">
+    <div className="flex flex-col flex-grow">
+      {/* Top App Bar (matches Android AsirTasksTopAppBar, aligned to 680px column) */}
+      <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm py-3 mb-2">
+        {isSearchActive ? (
+          <div className="flex items-center gap-2 h-11">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 rounded-full shrink-0"
+              aria-label="Close search"
+              onClick={() => {
+                setIsSearchActive(false);
+                setSearchQuery('');
+              }}
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <Input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setIsSearchActive(false);
+                  setSearchQuery('');
+                }
+              }}
+              placeholder="Search tasks..."
+              aria-label="Search tasks"
+              className="flex-1 border-0 bg-card rounded-full h-10 px-4 text-sm focus-visible:ring-1"
+            />
+            {searchQuery && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 rounded-full shrink-0"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchQuery('');
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between h-11">
+            <div className="flex items-center gap-2.5">
+              <Image
+                src="/logo.svg"
+                alt="Asir Tasks Logo"
+                width={30}
+                height={30}
+                priority
+                className="dark:invert"
+              />
+              <h1 className="text-lg font-semibold tracking-tight">Asir Tasks</h1>
+            </div>
 
-      <form onSubmit={addTodo} className="flex flex-col gap-2 mb-6">
-        <div className="flex flex-col sm:flex-row gap-2">
+            <nav className="flex items-center gap-0.5" aria-label="Header actions">
+              {totalTaskCount > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 rounded-full"
+                  aria-label="Search tasks"
+                  title="Search tasks"
+                  onClick={() => setIsSearchActive(true)}
+                >
+                  <Search className="h-[19px] w-[19px]" />
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 rounded-full"
+                aria-label="Refresh tasks"
+                title="Refresh tasks"
+                disabled={isRefreshing}
+                onClick={() => fetchTodos({ manual: true })}
+              >
+                <RefreshCw
+                  className={`h-[18px] w-[18px] ${isRefreshing ? 'animate-spin' : ''}`}
+                />
+              </Button>
+
+              <ThemeToggle />
+
+              <Link
+                href="https://accounts.asiradnan.com/users/profile"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="User Profile"
+                title="Account"
+              >
+                <UserRound className="h-[19px] w-[19px]" />
+              </Link>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 rounded-full"
+                aria-label="About Asir Tasks"
+                title="About"
+                onClick={() => setShowAbout(true)}
+              >
+                <Info className="h-[19px] w-[19px]" />
+              </Button>
+            </nav>
+          </div>
+        )}
+      </header>
+
+      {/* Quick Add Composer (Android QuickAddTaskSheet chips + always-accessible web bar) */}
+      <form
+        onSubmit={addTodo}
+        className={`mb-6 rounded-[14px] bg-card p-3 transition-shadow ${
+          isInputError ? 'ring-1 ring-destructive' : ''
+        }`}
+      >
+        <div className="flex items-center gap-2">
           <Input
             type="text"
             value={newTodo}
+            maxLength={MAX_TASK_NAME_LENGTH}
             onChange={(e) => {
               setIsInputError(false);
               setNewTodo(e.target.value);
-
             }}
-            placeholder="Add a new task..."
-            className={`flex-1 ${isInputError ? 'ring-red-500 ring-1' : ''}`}
-            disabled={actionLoading}
+            placeholder="New task..."
+            aria-label="New task"
+            className="flex-1 border-0 bg-transparent px-2 h-10 text-[15px] placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
+            disabled={isAdding}
           />
-          <div className="flex gap-2">
-            <DatePicker
-              value={dueDate}
-              onChange={setDueDate}
-              className="flex-1 sm:w-32"
-              disabled={actionLoading}
-            />
+          <Button
+            type="submit"
+            size="sm"
+            disabled={isAdding || !newTodo.trim()}
+            className="rounded-full px-4 h-9 shrink-0 font-medium"
+          >
+            <Plus className="h-4 w-4 mr-1" />
+            Add
+          </Button>
+        </div>
+
+        {/* Quick Date & Time Chips (matches Android QuickAddTaskSheet) */}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
+          {dueDate ? (
+            <div className="inline-flex items-center rounded-lg bg-primary text-primary-foreground text-xs font-medium overflow-hidden">
+              <DatePicker value={dueDate} onChange={setDueDate} disabled={isAdding}>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 hover:opacity-90 transition-opacity"
+                >
+                  <CalendarIcon className="h-3.5 w-3.5" />
+                  <span>{formatRelativeDate(dueDateMs, { nowMs })}</span>
+                </button>
+              </DatePicker>
+              <button
+                type="button"
+                aria-label="Clear date"
+                onClick={() => setDueDate('')}
+                className="pr-2 pl-0.5 py-1.5 hover:opacity-75 transition-opacity"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={isAdding}
+                onClick={() => setDueDate(todayStr)}
+                className="inline-flex items-center rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                disabled={isAdding}
+                onClick={() => setDueDate(tomorrowStr)}
+                className="inline-flex items-center rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                Tomorrow
+              </button>
+              <DatePicker value={dueDate} onChange={setDueDate} disabled={isAdding}>
+                <button
+                  type="button"
+                  disabled={isAdding}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                >
+                  <CalendarIcon className="h-3.5 w-3.5" />
+                  <span>Date</span>
+                </button>
+              </DatePicker>
+            </>
+          )}
+
+          {dueTime ? (
+            <div className="inline-flex items-center rounded-lg bg-primary text-primary-foreground text-xs font-medium overflow-hidden">
+              <TimePickerDemo
+                value={dueTime}
+                onChange={handleQuickTimeChange}
+                disabled={isAdding}
+              >
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 hover:opacity-90 transition-opacity"
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  <span>{formatTimeDisplay(dueTimeMs)}</span>
+                </button>
+              </TimePickerDemo>
+              <button
+                type="button"
+                aria-label="Clear time"
+                onClick={() => setDueTime('')}
+                className="pr-2 pl-0.5 py-1.5 hover:opacity-75 transition-opacity"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
             <TimePickerDemo
               value={dueTime}
-              onChange={setDueTime}
-              width='auto'
-            />
-          </div>
-          <Button type="submit" disabled={actionLoading} className="w-full sm:w-auto">
-            <PlusCircle className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
-            Add Task
-          </Button>
+              onChange={handleQuickTimeChange}
+              disabled={isAdding}
+            >
+              <button
+                type="button"
+                disabled={isAdding}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                <Clock className="h-3.5 w-3.5" />
+                <span>Time</span>
+              </button>
+            </TimePickerDemo>
+          )}
         </div>
       </form>
 
-
-
-      <Tabs
-        defaultValue="active"
-        className="w-full"
-      >
-        <TabsList className="grid w-full grid-cols-2 mb-3">
-          <TabsTrigger value="active">
-            Active ({activeTodos.length})
-          </TabsTrigger>
-          <TabsTrigger value="completed">
-            Completed ({completedTodos.length})
-          </TabsTrigger>
-        </TabsList>
-        {
-          // {currentTab === 'completed' && completedTodos.length > 0 && (
-          //   <div className="flex justify-end items-center m-2">
-          //     <Button
-          //       onClick={deleteAllCompletedTasks}
-          //       disabled={actionLoading || !completedTodos.length}
-          //       variant="outline"
-          //       className="w-full sm:w-auto text-destructive hover:bg-destructive hover:text-destructive-foreground"
-          //     >
-          //       <Trash2 className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
-          //       Delete All Completed Tasks
-          //     </Button>
-          //   </div>
-          // )}
-        }
-        <TabsContent value="active" className="space-y-4">
-          {activeTodos.length === 0 ? (
-            <p className="text-center text-muted-foreground">No active tasks</p>
-          ) : (
-            activeTodos.map(todo => (
-              <TodoItem
-                key={todo.uuid}
-                todo={todo}
-                onToggle={toggleTodo}
-                onDelete={deleteTodo}
-                onEdit={editTodo}
+      {/* Main Content */}
+      {loading ? (
+        <div className="flex flex-grow items-center justify-center min-h-[280px]">
+          <div
+            className="h-7 w-7 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground"
+            role="status"
+            aria-label="Loading tasks"
+          />
+        </div>
+      ) : totalTaskCount === 0 ? (
+        <div className="flex flex-grow flex-col items-center justify-center py-16 text-center px-6">
+          <CheckCircle2 className="h-12 w-12 text-muted-foreground/50 mb-4" strokeWidth={1.5} />
+          <h2 className="text-base font-medium text-foreground">No tasks yet</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Add your first task above to get started.
+          </p>
+        </div>
+      ) : sections.length === 0 && completedTodos.length === 0 && searchQuery.trim() ? (
+        <div className="flex flex-grow flex-col items-center justify-center py-16 text-center px-6">
+          <SearchX className="h-12 w-12 text-muted-foreground/50 mb-4" strokeWidth={1.5} />
+          <h2 className="text-base font-medium text-foreground">No matching tasks</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            &ldquo;{searchQuery.trim()}&rdquo;
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5 pb-4">
+          {/* All Caught Up Banner when only completed tasks remain */}
+          {sections.length === 0 && completedTodos.length > 0 && !searchQuery.trim() && (
+            <div className="flex flex-col items-center rounded-[14px] bg-card px-5 py-7 text-center">
+              <CheckCircle2
+                className="h-10 w-10 mb-2.5 text-[hsl(var(--synced))]"
+                strokeWidth={1.75}
               />
-            ))
+              <h2 className="text-base font-medium text-foreground">All caught up</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                You&apos;ve completed all your tasks.
+              </p>
+            </div>
           )}
-        </TabsContent>
-        <TabsContent value="completed" className="space-y-4">
-          {completedTodos.length === 0 ? (
-            <p className="text-center text-muted-foreground">No completed tasks</p>
-          ) : (
-            completedTodos.map(todo => (
-              <TodoItem
-                key={todo.uuid}
-                todo={todo}
-                onToggle={toggleTodo}
-                onDelete={deleteTodo}
-                onEdit={editTodo}
-              />
-            ))
+
+          {/* Grouped Active Sections: Overdue, Today, Tomorrow, Upcoming, No date */}
+          {sections.map(({ section, tasks }) => {
+            const isOverdue = section === TASK_SECTION.OVERDUE;
+            return (
+              <section key={section} aria-label={SECTION_LABELS[section]}>
+                <div className="flex items-center gap-2 px-1.5 mb-2">
+                  <h2
+                    className={`text-[13px] font-semibold tracking-tight ${
+                      isOverdue ? 'text-destructive' : 'text-muted-foreground'
+                    }`}
+                  >
+                    {SECTION_LABELS[section]}
+                  </h2>
+                  <span className="text-xs text-muted-foreground/70 tabular-nums">
+                    {tasks.length}
+                  </span>
+                </div>
+
+                <div className="rounded-[14px] bg-card overflow-hidden py-1">
+                  {tasks.map((todo) => (
+                    <TodoItem
+                      key={todo.uuid}
+                      todo={todo}
+                      nowMs={nowMs}
+                      isOverdue={isOverdue}
+                      onToggle={toggleTodo}
+                      onDelete={deleteTodo}
+                      onEdit={editTodo}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+
+          {/* Collapsible Completed Section (native <details> matching Android accordion) */}
+          {completedTodos.length > 0 && (
+            <details className="completed-accordion rounded-[14px] bg-card overflow-hidden">
+              <summary className="flex cursor-pointer select-none items-center justify-between px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
+                <span>Completed ({completedTodos.length})</span>
+                <ChevronDown className="accordion-chevron h-4 w-4 text-muted-foreground" />
+              </summary>
+              <div className="pb-1">
+                {completedTodos.map((todo) => (
+                  <TodoItem
+                    key={todo.uuid}
+                    todo={todo}
+                    nowMs={nowMs}
+                    isOverdue={false}
+                    onToggle={toggleTodo}
+                    onDelete={deleteTodo}
+                    onEdit={editTodo}
+                  />
+                ))}
+              </div>
+            </details>
           )}
-        </TabsContent>
-      </Tabs>
+        </div>
+      )}
+
+      {/* Due Task Reminder Dialog */}
       <Dialog open={showNotification} onOpenChange={setShowNotification}>
-        <DialogContent>
+        <DialogContent className="w-[min(380px,calc(100vw-2rem))] rounded-2xl bg-popover p-6">
           <DialogHeader>
-            <DialogTitle className="text-center text-xl">Task Due Now!</DialogTitle>
+            <DialogTitle className="text-center text-lg">Task Due Now</DialogTitle>
+            <DialogDescription className="sr-only">
+              Reminder for a scheduled task
+            </DialogDescription>
           </DialogHeader>
-          <div className="p-6">
-            <p className="text-lg text-center">{currentNotification?.name}</p>
-            <div className="mt-4 flex justify-center">
-              <Button onClick={() => setShowNotification(false)}>
+          <div className="py-3 text-center">
+            <p className="text-base font-medium text-foreground">
+              {currentNotification?.name}
+            </p>
+            <div className="mt-5 flex justify-center">
+              <Button
+                type="button"
+                onClick={() => setShowNotification(false)}
+                className="rounded-full px-6"
+              >
                 Dismiss
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
-    </Card>
+
+      {/* About Dialog (matches Android AboutAppDialog) */}
+      <Dialog open={showAbout} onOpenChange={setShowAbout}>
+        <DialogContent className="w-[min(380px,calc(100vw-2rem))] rounded-2xl bg-popover p-6">
+          <DialogHeader className="text-left">
+            <div className="flex items-center gap-2.5">
+              <Image
+                src="/logo.svg"
+                alt="Asir Tasks Logo"
+                width={26}
+                height={26}
+                className="dark:invert"
+              />
+              <DialogTitle className="text-lg">Asir Tasks</DialogTitle>
+            </div>
+            <DialogDescription className="pt-2 text-sm text-foreground leading-relaxed">
+              Minimalist task manager synced across web and Android.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>
+              Made by{' '}
+              <a
+                href="https://asiradnan.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-foreground underline underline-offset-4 hover:opacity-80"
+              >
+                Asir Adnan
+              </a>
+            </p>
+          </div>
+          <div className="mt-2 flex justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowAbout(false)}
+              className="rounded-full"
+            >
+              Close
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

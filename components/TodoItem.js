@@ -1,173 +1,371 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Checkbox } from '@/components/ui/checkbox';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Trash2, Loader2 } from 'lucide-react';
-import { format } from 'date-fns';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Calendar as CalendarIcon,
+  Check,
+  Clock,
+  Loader2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import TimePickerDemo from '@/components/TimePicker.js';
 import DatePicker from '@/components/DatePicker.js';
+import {
+  dateStringToLocalMidnightMs,
+  formatFullDate,
+  formatTaskSchedule,
+  formatTimeDisplay,
+  msToTimeString,
+  timeStringToMs,
+  todayMidnightMs,
+  toLocalDateString,
+  tomorrowMidnightMs,
+} from '@/lib/dateUtils';
 
-const TodoItem = ({ todo, onToggle, onDelete, onEdit }) => {
+const MAX_TASK_NAME_LENGTH = 100;
+
+const TodoItem = ({ todo, nowMs, isOverdue = false, onToggle, onDelete, onEdit }) => {
   const [isEditing, setIsEditing] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const [editedName, setEditedName] = useState(todo.name);
-  const [editedDate, setEditedDate] = useState(todo.date ? format(new Date(todo.date), "yyyy-MM-dd") : null);
-  const [editedTime, setEditedTime] = useState(todo.time != null ? (() => {
-    const h = Math.floor(todo.time / 3600000);
-    const m = Math.floor((todo.time % 3600000) / 60000);
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-  })() : null);
+  const [editedDate, setEditedDate] = useState(
+    todo.date != null ? toLocalDateString(todo.date) : ''
+  );
+  const [editedTime, setEditedTime] = useState(
+    todo.time != null ? msToTimeString(todo.time) : ''
+  );
+
+  // Always sync edit fields from the latest todo when opening the dialog
+  useEffect(() => {
+    if (isEditing) {
+      setEditedName(todo.name);
+      setEditedDate(todo.date != null ? toLocalDateString(todo.date) : '');
+      setEditedTime(todo.time != null ? msToTimeString(todo.time) : '');
+    }
+  }, [isEditing, todo]);
+
+  const todayStr = toLocalDateString(todayMidnightMs(nowMs));
+  const tomorrowStr = toLocalDateString(tomorrowMidnightMs(nowMs));
+
+  const trimmedName = editedName.trim();
+
+  const handleTimeChange = (nextTime) => {
+    setEditedTime(nextTime || '');
+    // Match Android: auto-default date to Today when picking a time without a date
+    if (nextTime && !editedDate) {
+      setEditedDate(todayStr);
+    }
+  };
 
   const handleSave = async () => {
-    let dateMs = null;
-    let timeMs = null;
+    if (!trimmedName || isSaving) return;
 
-    if (editedDate) {
-      const d = new Date(editedDate);
-      d.setHours(0, 0, 0, 0);
-      dateMs = d.getTime();
-    }
-
-    if (editedTime) {
-      const [h, m] = editedTime.split(':');
-      timeMs = parseInt(h, 10) * 3600000 + parseInt(m, 10) * 60000;
-    }
+    const dateMs = editedDate ? dateStringToLocalMidnightMs(editedDate) : null;
+    const timeMs = editedTime ? timeStringToMs(editedTime) : null;
 
     setIsSaving(true);
-    await onEdit(todo.uuid, {
-      name: editedName,
+    const ok = await onEdit(todo.uuid, {
+      name: trimmedName,
       date: dateMs,
-      time: timeMs
+      time: timeMs,
     });
     setIsSaving(false);
+    if (ok) {
+      setIsEditing(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    const ok = await onDelete(todo.uuid);
+    setIsDeleting(false);
+    if (ok) {
+      setShowDeleteConfirm(false);
+      setIsEditing(false);
+    }
+  };
+
+  const handleToggleFromDialog = () => {
+    onToggle(todo, !todo.completed);
     setIsEditing(false);
   };
 
+  const scheduleText = formatTaskSchedule(todo.date, todo.time, nowMs);
+  const editedDateMs = editedDate ? dateStringToLocalMidnightMs(editedDate) : null;
+  const editedTimeMs = editedTime ? timeStringToMs(editedTime) : null;
 
   return (
-    <Popover open={isEditing} onOpenChange={setIsEditing}>
-      <PopoverTrigger asChild>
-        <div className={`flex items-center justify-between p-2 border rounded-lg hover:bg-accent/50 transition-colors cursor-pointer`}>
-          <div className="flex items-center gap-3 w-full">
-            <Checkbox
-              checked={todo.completed}
-              onCheckedChange={(checked) => {
-                onToggle(todo, checked);
-                setIsEditing(false);
-              }}
-              onClick={(e) => e.stopPropagation()}
-              className="h-4 w-4"
-            />
-            <div className="flex justify-between items-center w-full min-w-0 gap-2">
-              <span className={`truncate text-sm sm:text-base ${todo.completed ? 'line-through text-muted-foreground' : ''}`}>
-                {todo.name}
-              </span>
-              <span className="text-xs sm:text-sm text-muted-foreground text-right shrink-0">
-                {(() => {
-                  if (todo.date != null && todo.time != null) {
-                    const d = new Date(todo.date);
-                    const h = Math.floor(todo.time / 3600000);
-                    const m = Math.floor((todo.time % 3600000) / 60000);
-                    const timeDate = new Date(1970, 0, 1, h, m);
-                    return (
-                      <span>
-                        {d.toLocaleString('en-US', {
-                          month: 'short',
-                          day: 'numeric'
-                        }) + " at " +
-                          timeDate.toLocaleTimeString('en-US', {
-                            hour: 'numeric',
-                            minute: '2-digit',
-                            hour12: true
-                          })}
-                      </span>
-                    );
-                  } else if (todo.date != null) {
-                    return (
-                      <span>
-                        {new Date(todo.date).toLocaleString('en-US', {
-                          month: 'short',
-                          day: 'numeric'
-                        })}
-                      </span>
-                    );
-                  } else if (todo.time != null) {
-                    const h = Math.floor(todo.time / 3600000);
-                    const m = Math.floor((todo.time % 3600000) / 60000);
-                    const timeDate = new Date(1970, 0, 1, h, m);
-                    return timeDate.toLocaleTimeString('en-US', {
-                      hour: 'numeric',
-                      minute: '2-digit',
-                      hour12: true
-                    });
-                  }
-                  return '';
-                })()}
-              </span>
+    <>
+      <div className="group flex items-start gap-1 px-2 py-2.5 transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04]">
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={todo.completed}
+          aria-label={todo.completed ? `Mark "${todo.name}" incomplete` : `Mark "${todo.name}" completed`}
+          onClick={() => onToggle(todo, !todo.completed)}
+          className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {todo.completed ? (
+            <Check className="h-[19px] w-[19px] text-muted-foreground transition-transform duration-150" strokeWidth={2.2} />
+          ) : (
+            <span className="h-[19px] w-[19px] rounded-full border-[1.75px] border-foreground transition-colors group-hover:border-foreground/80" />
+          )}
+        </button>
 
+        <button
+          type="button"
+          onClick={() => setIsEditing(true)}
+          className="flex min-w-0 flex-1 flex-col items-start py-1.5 pr-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+        >
+          <span
+            className={`w-full break-words text-[15px] leading-snug transition-colors ${
+              todo.completed
+                ? 'line-through text-foreground/45'
+                : 'text-foreground'
+            }`}
+          >
+            {todo.name}
+          </span>
+
+          {scheduleText && (
+            <span
+              className={`mt-1 inline-flex items-center gap-1.5 text-xs ${
+                todo.completed
+                  ? 'text-muted-foreground/60'
+                  : isOverdue
+                  ? 'text-destructive'
+                  : 'text-muted-foreground'
+              }`}
+            >
+              {todo.time != null ? (
+                <Clock className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>{scheduleText}</span>
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Edit Task Dialog (Android TaskScreen style) */}
+      <Dialog open={isEditing} onOpenChange={setIsEditing}>
+        <DialogContent className="w-[min(440px,calc(100vw-1.5rem))] rounded-2xl bg-popover p-5 sm:p-6">
+          <DialogHeader className="text-left">
+            <DialogTitle className="text-base font-medium">Edit task</DialogTitle>
+            <DialogDescription className="sr-only">
+              Update task title, date, or time, or delete this task.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div>
+              <Input
+                value={editedName}
+                maxLength={MAX_TASK_NAME_LENGTH}
+                onChange={(e) => setEditedName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                    e.preventDefault();
+                    if (trimmedName && !isSaving) handleSave();
+                  }
+                }}
+                placeholder="Task name"
+                aria-label="Task name"
+                className="border-0 bg-card text-base font-medium h-11 rounded-xl px-3.5 focus-visible:ring-1"
+              />
+              {!trimmedName && (
+                <p className="mt-1.5 text-xs text-destructive px-1">
+                  Task title cannot be empty
+                </p>
+              )}
+            </div>
+
+            {/* Quick Today / Tomorrow chips */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEditedDate(editedDate === todayStr ? '' : todayStr)}
+                className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors border ${
+                  editedDate === todayStr
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-transparent text-muted-foreground border-border hover:text-foreground hover:bg-secondary'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditedDate(editedDate === tomorrowStr ? '' : tomorrowStr)}
+                className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors border ${
+                  editedDate === tomorrowStr
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-transparent text-muted-foreground border-border hover:text-foreground hover:bg-secondary'
+                }`}
+              >
+                Tomorrow
+              </button>
+            </div>
+
+            {/* Grouped Date & Time surface card (Android TaskBody style) */}
+            <div className="rounded-[14px] bg-card overflow-hidden">
+              <div className="flex items-center">
+                <DatePicker
+                  value={editedDate}
+                  onChange={setEditedDate}
+                  align="start"
+                >
+                  <button
+                    type="button"
+                    className="flex flex-1 items-center gap-3.5 px-4 py-3 text-left text-sm transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04]"
+                  >
+                    <CalendarIcon
+                      className={`h-4 w-4 shrink-0 ${
+                        editedDate ? 'text-foreground' : 'text-muted-foreground'
+                      }`}
+                    />
+                    <span className={editedDate ? 'text-foreground' : 'text-muted-foreground'}>
+                      {editedDateMs != null ? formatFullDate(editedDateMs) : 'Select date'}
+                    </span>
+                  </button>
+                </DatePicker>
+                {editedDate && (
+                  <button
+                    type="button"
+                    aria-label="Clear date"
+                    onClick={() => setEditedDate('')}
+                    className="mr-1.5 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              <div className="mx-4 border-t border-border/60" />
+
+              <div className="flex items-center">
+                <TimePickerDemo
+                  value={editedTime}
+                  onChange={handleTimeChange}
+                  align="start"
+                >
+                  <button
+                    type="button"
+                    className="flex flex-1 items-center gap-3.5 px-4 py-3 text-left text-sm transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04]"
+                  >
+                    <Clock
+                      className={`h-4 w-4 shrink-0 ${
+                        editedTime ? 'text-foreground' : 'text-muted-foreground'
+                      }`}
+                    />
+                    <span className={editedTime ? 'text-foreground' : 'text-muted-foreground'}>
+                      {editedTimeMs != null ? formatTimeDisplay(editedTimeMs) : 'Select time'}
+                    </span>
+                  </button>
+                </TimePickerDemo>
+                {editedTime && (
+                  <button
+                    type="button"
+                    aria-label="Clear time"
+                    onClick={() => setEditedTime('')}
+                    className="mr-1.5 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Footer actions */}
+            <div className="flex items-center justify-between pt-1 gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowDeleteConfirm(true)}
+                className="text-destructive hover:text-destructive hover:bg-destructive/10 px-2.5 rounded-full"
+              >
+                <Trash2 className="h-4 w-4 mr-1.5" />
+                Delete
+              </Button>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleToggleFromDialog}
+                  className="rounded-full"
+                >
+                  {todo.completed ? 'Mark incomplete' : 'Complete'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleSave}
+                  disabled={!trimmedName || isSaving}
+                  className="rounded-full px-4"
+                >
+                  {isSaving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                  {isSaving ? 'Saving...' : 'Save'}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      </PopoverTrigger>
-      <PopoverContent className="w-[min(400px,calc(100vw-2rem))] p-5 shadow-lg rounded-xl">
-        <div className="space-y-5">
-          <div className="space-y-3">
-            <h3 className="font-medium text-sm">Edit Task</h3>
-            <Input
-              value={editedName}
-              onChange={(e) => setEditedName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && editedName) handleSave(); }}
-              placeholder="Task name"
-              className="transition-all focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-          <div className="flex gap-3">
-            <DatePicker
-              value={editedDate}
-              onChange={setEditedDate}
-              className="w-[50%] hover:border-primary/50 transition-colors"
-              placeholder="Pick date"
-            />
-            <TimePickerDemo
-              value={editedTime}
-              onChange={setEditedTime}
-              width={"[50%]"}
-              className="w-[50%]"
-            />
-          </div>
-          <div className="flex justify-between pt-2 border-t">
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Deletion Dialog (matches Android ConfirmDeletionAlert) */}
+      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <DialogContent className="w-[min(360px,calc(100vw-2rem))] rounded-2xl bg-popover p-6">
+          <DialogHeader className="text-left">
+            <DialogTitle className="text-base font-semibold">Delete task</DialogTitle>
+            <DialogDescription className="pt-1 text-sm text-muted-foreground">
+              Are you sure you want to delete &ldquo;{todo.name}&rdquo;?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-2 flex-row justify-end gap-2 sm:space-x-0">
             <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowDeleteConfirm(false)}
+              disabled={isDeleting}
+              className="rounded-full"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
               variant="destructive"
               size="sm"
-              onClick={() => {
-                onDelete(todo.uuid);
-                setIsEditing(false);
-              }}
-              className="hover:opacity-90 transition-opacity"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className="rounded-full px-4"
             >
-              <Trash2 className="h-4 w-4 mr-2" />
+              {isDeleting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               Delete
             </Button>
-            <div className="space-x-3">
-
-              <Button
-                size="sm"
-                onClick={handleSave}
-                disabled={!editedName || isSaving}
-                className="hover:opacity-90 transition-opacity"
-              >
-                {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {isSaving ? "Saving..." : "Save Changes"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </PopoverContent>
-
-    </Popover>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };
 

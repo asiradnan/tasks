@@ -1,16 +1,18 @@
 import './globals.css';
-import Image from 'next/image';
 import Link from 'next/link';
 import { Inter } from 'next/font/google';
 import { Toaster } from '@/components/ui/sonner';
 import { ThemeProvider } from '@/components/ThemeProvider';
-import ThemeToggle from '@/components/ThemeToggle';
-import { UserRound } from 'lucide-react';
+
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata = {
   title: 'Asir Tasks',
-  description: 'A simple free task management app.',
+  description: 'A minimalist task manager synced across web and Android.',
+};
+
+export const viewport = {
+  colorScheme: 'light dark',
 };
 
 export default function RootLayout({ children }) {
@@ -23,48 +25,20 @@ export default function RootLayout({ children }) {
           enableSystem
           disableTransitionOnChange
         >
-          <div className="flex flex-col min-h-screen">
-            <header className="container mx-auto py-4 px-4">
-              <div className="flex justify-between items-center mb-6">
-                <div className="flex items-center gap-3">
-                  <Image
-                    src="/logo.svg"
-                    alt="Asir Tasks Logo"
-                    width={40}
-                    height={40}
-                    priority
-                    className="dark:invert"
-                  />
-                  <h1 className="text-xl tracking-tight">Asir Tasks</h1>
-                </div>
-
-                <nav className="flex items-center gap-2">
-                  <ThemeToggle />
-                  <Link
-                    href="https://accounts.asiradnan.com/users/profile"
-                    target="_blank"
-                    className="p-2 hover:bg-accent hover:text-accent-foreground rounded-full transition-colors flex items-center justify-center"
-                    aria-label="User Profile"
-                  >
-                    <UserRound className="h-6 w-6" />
-                  </Link>
-                </nav>
-              </div>
-            </header>
-
-            <main className="container mx-auto px-4 flex-grow flex flex-col justify-start">
+          <div className="flex flex-col min-h-screen bg-background text-foreground">
+            <main className="w-full max-w-[680px] mx-auto px-3 sm:px-4 flex-grow flex flex-col">
               {children}
             </main>
 
-            <footer className="container mx-auto py-6 px-4 text-center text-sm">
+            <footer className="w-full max-w-[680px] mx-auto py-6 px-4 text-center text-xs text-muted-foreground">
               <Link
                 href="https://github.com/asiradnan/tasks"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+                className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors"
               >
                 <svg
-                  className="w-4 h-4"
+                  className="w-3.5 h-3.5"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                   aria-hidden="true"
@@ -80,7 +54,7 @@ export default function RootLayout({ children }) {
             </footer>
           </div>
 
-          <Toaster />
+          <Toaster position="bottom-center" />
         </ThemeProvider>
       </body>
     </html>
