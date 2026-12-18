@@ -25,7 +25,7 @@ export default function RootLayout({ children }) {
           enableSystem
           disableTransitionOnChange
         >
-          <div className="flex flex-col min-h-screen bg-background text-foreground">
+          <div className="flex flex-col min-h-screen bg-[#FAFAFA] dark:bg-background text-foreground">
             <main className="w-full max-w-[680px] mx-auto px-3 sm:px-4 flex-grow flex flex-col">
               {children}
             </main>

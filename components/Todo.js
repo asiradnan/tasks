@@ -392,7 +392,7 @@ export default function TodoList() {
   return (
     <div className="flex flex-col flex-grow">
       {/* Top App Bar (matches Android AsirTasksTopAppBar, aligned to 680px column) */}
-      <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm py-3 mb-2">
+      <header className="sticky top-0 z-30 bg-[#FAFAFA]/95 dark:bg-background/95 backdrop-blur-sm py-3 mb-2">
         {isSearchActive ? (
           <div className="flex items-center gap-2 h-11">
             <Button
@@ -512,6 +512,8 @@ export default function TodoList() {
         )}
       </header>
 
+      {/* Main Content Panel */}
+      <div className="rounded-2xl border border-neutral-400/70 dark:border-neutral-700 bg-background dark:bg-[#0A0A0A] p-3.5 sm:p-5">
       {/* Quick Add Composer (Android QuickAddTaskSheet chips + always-accessible web bar) */}
       <form
         onSubmit={addTodo}
@@ -740,6 +742,7 @@ export default function TodoList() {
           )}
         </div>
       )}
+      </div>
 
       {/* Due Task Reminder Dialog */}
       <Dialog open={showNotification} onOpenChange={setShowNotification}>
