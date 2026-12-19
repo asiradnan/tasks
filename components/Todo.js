@@ -13,18 +13,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import TodoItem from '@/components/TodoItem';
-import DatePicker from '@/components/DatePicker.js';
-import TimePickerDemo from '@/components/TimePicker.js';
+import QuickAddForm from '@/components/QuickAddForm';
 import ThemeToggle from '@/components/ThemeToggle';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
-  Calendar as CalendarIcon,
   CheckCircle2,
   ChevronDown,
-  Clock,
   Info,
-  Plus,
   RefreshCw,
   Search,
   SearchX,
@@ -37,20 +33,15 @@ import {
   combineDateAndTimeMs,
   compareActiveTasks,
   compareCompletedTasks,
-  dateStringToLocalMidnightMs,
-  formatRelativeDate,
-  formatTimeDisplay,
   SECTION_LABELS,
   SECTION_ORDER,
   TASK_SECTION,
-  timeStringToMs,
   todayMidnightMs,
   toLocalDateString,
   tomorrowMidnightMs,
 } from '@/lib/dateUtils';
 
 const API_BASE_URL = 'https://tasksbackend.asiradnan.com/api/tasks/';
-const MAX_TASK_NAME_LENGTH = 100;
 const REMINDER_GRACE_WINDOW_MS = 2 * 60 * 1000;
 
 function getCookie(name) {
@@ -84,14 +75,9 @@ function extractApiErrorMessage(error, fallback = 'Failed to perform action') {
 }
 
 export default function TodoList() {
-  const [newTodo, setNewTodo] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [dueTime, setDueTime] = useState('');
   const [todos, setTodos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isAdding, setIsAdding] = useState(false);
-  const [isInputError, setIsInputError] = useState(false);
 
   // Search & About UI state (matching Android top app bar)
   const [isSearchActive, setIsSearchActive] = useState(false);
@@ -234,59 +220,28 @@ export default function TodoList() {
     };
   }, [todos, searchQuery, nowMs]);
 
-  const todayStr = toLocalDateString(todayMidnightMs(nowMs));
-  const tomorrowStr = toLocalDateString(tomorrowMidnightMs(nowMs));
+  const todayStr = useMemo(() => toLocalDateString(todayMidnightMs(nowMs)), [nowMs]);
+  const tomorrowStr = useMemo(() => toLocalDateString(tomorrowMidnightMs(nowMs)), [nowMs]);
 
-  const handleQuickTimeChange = (nextTime) => {
-    setDueTime(nextTime || '');
-    // Match Android: auto-default date to Today when picking a time without a date
-    if (nextTime && !dueDate) {
-      setDueDate(todayStr);
-    }
-  };
-
-  const addTodo = async (e) => {
-    e.preventDefault();
-    const trimmed = newTodo.trim();
-    if (!trimmed) {
-      setIsInputError(true);
-      toast.warning('Please enter a task name');
-      return;
-    }
-    if (isAdding) return;
-
-    setIsInputError(false);
-    setIsAdding(true);
-    try {
-      const timeMs = dueTime ? timeStringToMs(dueTime) : null;
-      let dateMs = dueDate ? dateStringToLocalMidnightMs(dueDate) : null;
-      if (timeMs != null && dateMs == null) {
-        dateMs = todayMidnightMs();
+  const addTodo = useCallback(
+    async ({ name, date, time }) => {
+      try {
+        const response = await api.post('', { name, date, time });
+        if (response?.data?.uuid) {
+          setTodos((prev) => [response.data, ...prev]);
+        } else {
+          await fetchTodos();
+        }
+        setNowMs(Date.now());
+        toast.success('Task added');
+        return true;
+      } catch (error) {
+        handleError(error, 'Failed to add task');
+        return false;
       }
-
-      const response = await api.post('', {
-        name: trimmed,
-        date: dateMs,
-        time: timeMs,
-      });
-
-      if (response?.data?.uuid) {
-        setTodos((prev) => [response.data, ...prev]);
-      } else {
-        await fetchTodos();
-      }
-
-      setNewTodo('');
-      setDueDate('');
-      setDueTime('');
-      setNowMs(Date.now());
-      toast.success('Task added');
-    } catch (error) {
-      handleError(error, 'Failed to add task');
-    } finally {
-      setIsAdding(false);
-    }
-  };
+    },
+    [fetchTodos, handleError]
+  );
 
   // Optimistic toggle with Undo toast (matching Android HomeViewModel)
   const toggleTodo = useCallback(
@@ -386,13 +341,10 @@ export default function TodoList() {
     [fetchTodos, handleError]
   );
 
-  const dueDateMs = dueDate ? dateStringToLocalMidnightMs(dueDate) : null;
-  const dueTimeMs = dueTime ? timeStringToMs(dueTime) : null;
-
   return (
     <div className="flex flex-col flex-grow">
       {/* Top App Bar (matches Android AsirTasksTopAppBar, aligned to 680px column) */}
-      <header className="sticky top-0 z-30 bg-[#FAFAFA]/95 dark:bg-background/95 backdrop-blur-sm py-3 mb-2">
+      <header className="sticky top-0 z-30 bg-[#FAFAFA] dark:bg-background py-3 mb-2">
         {isSearchActive ? (
           <div className="flex items-center gap-2 h-11">
             <Button
@@ -514,134 +466,13 @@ export default function TodoList() {
 
       {/* Main Content Panel */}
       <div className="rounded-2xl border border-neutral-400/70 dark:border-neutral-700 bg-background dark:bg-[#0A0A0A] p-3.5 sm:p-5">
-      {/* Quick Add Composer (Android QuickAddTaskSheet chips + always-accessible web bar) */}
-      <form
-        onSubmit={addTodo}
-        className={`mb-6 rounded-[14px] bg-card p-3 transition-shadow ${
-          isInputError ? 'ring-1 ring-destructive' : ''
-        }`}
-      >
-        <div className="flex items-center gap-2">
-          <Input
-            type="text"
-            value={newTodo}
-            maxLength={MAX_TASK_NAME_LENGTH}
-            onChange={(e) => {
-              setIsInputError(false);
-              setNewTodo(e.target.value);
-            }}
-            placeholder="New task..."
-            aria-label="New task"
-            className="flex-1 border-0 bg-transparent px-2 h-10 text-[15px] placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
-            disabled={isAdding}
-          />
-          <Button
-            type="submit"
-            size="sm"
-            disabled={isAdding || !newTodo.trim()}
-            className="rounded-full px-4 h-9 shrink-0 font-medium"
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            Add
-          </Button>
-        </div>
-
-        {/* Quick Date & Time Chips (matches Android QuickAddTaskSheet) */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
-          {!dueDate && (
-            <>
-              <button
-                type="button"
-                disabled={isAdding}
-                onClick={() => setDueDate(todayStr)}
-                className="inline-flex items-center rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                disabled={isAdding}
-                onClick={() => setDueDate(tomorrowStr)}
-                className="inline-flex items-center rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-              >
-                Tomorrow
-              </button>
-            </>
-          )}
-
-          <div
-            key="quick-date-picker"
-            className={
-              dueDate
-                ? 'inline-flex items-center rounded-lg bg-primary text-primary-foreground text-xs font-medium overflow-hidden'
-                : 'inline-flex items-center'
-            }
-          >
-            <DatePicker value={dueDate} onChange={setDueDate} disabled={isAdding}>
-              <button
-                type="button"
-                disabled={isAdding}
-                className={
-                  dueDate
-                    ? 'inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 hover:opacity-90 transition-opacity'
-                    : 'inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground'
-                }
-              >
-                <CalendarIcon className="h-3.5 w-3.5" />
-                <span>{dueDate ? formatRelativeDate(dueDateMs, { nowMs }) : 'Date'}</span>
-              </button>
-            </DatePicker>
-            {dueDate && (
-              <button
-                type="button"
-                aria-label="Clear date"
-                onClick={() => setDueDate('')}
-                className="pr-2 pl-0.5 py-1.5 hover:opacity-75 transition-opacity"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div
-            key="quick-time-picker"
-            className={
-              dueTime
-                ? 'inline-flex items-center rounded-lg bg-primary text-primary-foreground text-xs font-medium overflow-hidden'
-                : 'inline-flex items-center'
-            }
-          >
-            <TimePickerDemo
-              value={dueTime}
-              onChange={handleQuickTimeChange}
-              disabled={isAdding}
-            >
-              <button
-                type="button"
-                disabled={isAdding}
-                className={
-                  dueTime
-                    ? 'inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 hover:opacity-90 transition-opacity'
-                    : 'inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground'
-                }
-              >
-                <Clock className="h-3.5 w-3.5" />
-                <span>{dueTime ? formatTimeDisplay(dueTimeMs) : 'Time'}</span>
-              </button>
-            </TimePickerDemo>
-            {dueTime && (
-              <button
-                type="button"
-                aria-label="Clear time"
-                onClick={() => setDueTime('')}
-                className="pr-2 pl-0.5 py-1.5 hover:opacity-75 transition-opacity"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-      </form>
+      {/* Quick Add Composer (isolated state so typing & pickers never re-render the list) */}
+      <QuickAddForm
+        todayStr={todayStr}
+        tomorrowStr={tomorrowStr}
+        nowMs={nowMs}
+        onAdd={addTodo}
+      />
 
       {/* Main Content */}
       {loading ? (
@@ -708,6 +539,8 @@ export default function TodoList() {
                       key={todo.uuid}
                       todo={todo}
                       nowMs={nowMs}
+                      todayStr={todayStr}
+                      tomorrowStr={tomorrowStr}
                       isOverdue={isOverdue}
                       onToggle={toggleTodo}
                       onDelete={deleteTodo}
@@ -732,6 +565,8 @@ export default function TodoList() {
                     key={todo.uuid}
                     todo={todo}
                     nowMs={nowMs}
+                    todayStr={todayStr}
+                    tomorrowStr={tomorrowStr}
                     isOverdue={false}
                     onToggle={toggleTodo}
                     onDelete={deleteTodo}

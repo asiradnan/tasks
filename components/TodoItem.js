@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { memo, useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -28,14 +28,21 @@ import {
   formatTimeDisplay,
   msToTimeString,
   timeStringToMs,
-  todayMidnightMs,
   toLocalDateString,
-  tomorrowMidnightMs,
 } from '@/lib/dateUtils';
 
 const MAX_TASK_NAME_LENGTH = 100;
 
-const TodoItem = ({ todo, nowMs, isOverdue = false, onToggle, onDelete, onEdit }) => {
+const TodoItem = memo(function TodoItem({
+  todo,
+  nowMs,
+  todayStr,
+  tomorrowStr,
+  isOverdue = false,
+  onToggle,
+  onDelete,
+  onEdit,
+}) {
   const [isEditing, setIsEditing] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -57,9 +64,6 @@ const TodoItem = ({ todo, nowMs, isOverdue = false, onToggle, onDelete, onEdit }
       setEditedTime(todo.time != null ? msToTimeString(todo.time) : '');
     }
   }, [isEditing, todo]);
-
-  const todayStr = toLocalDateString(todayMidnightMs(nowMs));
-  const tomorrowStr = toLocalDateString(tomorrowMidnightMs(nowMs));
 
   const trimmedName = editedName.trim();
 
@@ -106,8 +110,8 @@ const TodoItem = ({ todo, nowMs, isOverdue = false, onToggle, onDelete, onEdit }
   };
 
   const scheduleText = formatTaskSchedule(todo.date, todo.time, nowMs);
-  const editedDateMs = editedDate ? dateStringToLocalMidnightMs(editedDate) : null;
-  const editedTimeMs = editedTime ? timeStringToMs(editedTime) : null;
+  const editedDateMs = isEditing && editedDate ? dateStringToLocalMidnightMs(editedDate) : null;
+  const editedTimeMs = isEditing && editedTime ? timeStringToMs(editedTime) : null;
 
   return (
     <>
@@ -367,6 +371,6 @@ const TodoItem = ({ todo, nowMs, isOverdue = false, onToggle, onDelete, onEdit }
       </Dialog>
     </>
   );
-};
+});
 
 export default TodoItem;
