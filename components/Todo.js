@@ -548,27 +548,7 @@ export default function TodoList() {
 
         {/* Quick Date & Time Chips (matches Android QuickAddTaskSheet) */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
-          {dueDate ? (
-            <div className="inline-flex items-center rounded-lg bg-primary text-primary-foreground text-xs font-medium overflow-hidden">
-              <DatePicker value={dueDate} onChange={setDueDate} disabled={isAdding}>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 hover:opacity-90 transition-opacity"
-                >
-                  <CalendarIcon className="h-3.5 w-3.5" />
-                  <span>{formatRelativeDate(dueDateMs, { nowMs })}</span>
-                </button>
-              </DatePicker>
-              <button
-                type="button"
-                aria-label="Clear date"
-                onClick={() => setDueDate('')}
-                className="pr-2 pl-0.5 py-1.5 hover:opacity-75 transition-opacity"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
+          {!dueDate && (
             <>
               <button
                 type="button"
@@ -586,44 +566,51 @@ export default function TodoList() {
               >
                 Tomorrow
               </button>
-              <DatePicker value={dueDate} onChange={setDueDate} disabled={isAdding}>
-                <button
-                  type="button"
-                  disabled={isAdding}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                >
-                  <CalendarIcon className="h-3.5 w-3.5" />
-                  <span>Date</span>
-                </button>
-              </DatePicker>
             </>
           )}
 
-          {dueTime ? (
-            <div className="inline-flex items-center rounded-lg bg-primary text-primary-foreground text-xs font-medium overflow-hidden">
-              <TimePickerDemo
-                value={dueTime}
-                onChange={handleQuickTimeChange}
-                disabled={isAdding}
-              >
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 hover:opacity-90 transition-opacity"
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>{formatTimeDisplay(dueTimeMs)}</span>
-                </button>
-              </TimePickerDemo>
+          <div
+            key="quick-date-picker"
+            className={
+              dueDate
+                ? 'inline-flex items-center rounded-lg bg-primary text-primary-foreground text-xs font-medium overflow-hidden'
+                : 'inline-flex items-center'
+            }
+          >
+            <DatePicker value={dueDate} onChange={setDueDate} disabled={isAdding}>
               <button
                 type="button"
-                aria-label="Clear time"
-                onClick={() => setDueTime('')}
+                disabled={isAdding}
+                className={
+                  dueDate
+                    ? 'inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 hover:opacity-90 transition-opacity'
+                    : 'inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground'
+                }
+              >
+                <CalendarIcon className="h-3.5 w-3.5" />
+                <span>{dueDate ? formatRelativeDate(dueDateMs, { nowMs }) : 'Date'}</span>
+              </button>
+            </DatePicker>
+            {dueDate && (
+              <button
+                type="button"
+                aria-label="Clear date"
+                onClick={() => setDueDate('')}
                 className="pr-2 pl-0.5 py-1.5 hover:opacity-75 transition-opacity"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
-            </div>
-          ) : (
+            )}
+          </div>
+
+          <div
+            key="quick-time-picker"
+            className={
+              dueTime
+                ? 'inline-flex items-center rounded-lg bg-primary text-primary-foreground text-xs font-medium overflow-hidden'
+                : 'inline-flex items-center'
+            }
+          >
             <TimePickerDemo
               value={dueTime}
               onChange={handleQuickTimeChange}
@@ -632,13 +619,27 @@ export default function TodoList() {
               <button
                 type="button"
                 disabled={isAdding}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                className={
+                  dueTime
+                    ? 'inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 hover:opacity-90 transition-opacity'
+                    : 'inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground'
+                }
               >
                 <Clock className="h-3.5 w-3.5" />
-                <span>Time</span>
+                <span>{dueTime ? formatTimeDisplay(dueTimeMs) : 'Time'}</span>
               </button>
             </TimePickerDemo>
-          )}
+            {dueTime && (
+              <button
+                type="button"
+                aria-label="Clear time"
+                onClick={() => setDueTime('')}
+                className="pr-2 pl-0.5 py-1.5 hover:opacity-75 transition-opacity"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </form>
 
