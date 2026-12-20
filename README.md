@@ -1,21 +1,30 @@
-# <img src="./public/logo.png" alt="Checklist Icon" height="24" style="vertical-align: center;"> Asir Tasks
+# <img src="public/logo.png" alt="Asir Tasks Icon" height="36" align="center"> Asir Tasks
 
-Web version of Asir Tasks. Built using Next.js and Tailwind CSS. Manage your tasks with due dates, sync across devices (web and android), and switch between light and dark themes.
+Web client for Asir Tasks, built with Next.js and React. Keeps tasks, due dates and reminders synchronized across the web and the native Android app through a shared Django REST Framework backend.
 
-> This project was built to practice building a cross platform app with a Next.js frontend, Django Rest Framework backend and Native Android app sharing the same data.
+Live at [tasks.asiradnan.com](https://tasks.asiradnan.com) 
 
-## Live Link
+Android app on [Google Play](https://play.google.com/store/apps/details?id=com.asiradnan.asirtasks)
 
-Check out Asir Tasks: [https://tasks.asiradnan.com](https://tasks.asiradnan.com)
+## Key Features
 
-## Features
-- **Task Management:** Create, edit, complete, and delete tasks with due date and time.
-- **Task Sorting & Filters:** Tasks are sorted by due date, with separate tabs for complete and incomplete tasks.
-- **Cross-Device Sync:** Tasks sync in across web and the Android app.
-- **Reminders:** Pop-up notifications with sound for upcoming tasks.
-- **Dark Mode:** Toggle between light and dark themes.
-- **Responsive Design:** Optimized for various screen sizes.
+- **Quick task capture:** Inline quick-add bar with date and time pickers, Today/Tomorrow shortcuts and automatic Today date assignment when picking a time alone.
+- **Automatic date sections:** Groups active tasks into Overdue, Today, Tomorrow, Upcoming and No Date alongside a collapsible Completed section.
+- **Cross-device sync:** Shares live data with the Android app and refreshes automatically when returning to the browser tab or window.
+- **Instant completion & search:** Optimistic completion toggles with Undo toasts and automatic error rollback, plus keyboard-friendly inline search and edit dialogs.
+- **In-browser reminders & themes:** Audio and dialog alerts when scheduled tasks come due, with light, dark and system theme support.
 
-## License
+## Engineering Highlights
 
-This project is open source under the **MIT License**.
+- Mirrors the Android client's exact sectioning and sort rules in `lib/dateUtils.js`, parsing `yyyy-MM-dd` strings at local midnight to prevent UTC off-by-one-day shifts and DST drift.
+- Authenticates cross-subdomain API calls to `tasksbackend.asiradnan.com` using credentialed Axios requests with `X-CSRFToken` cookie injection and automatic SSO login redirects to `accounts.asiradnan.com` on `401`/`403` responses.
+- Uses a deduplicated 2-minute reminder grace window keyed by task UUID and due timestamp so background-tab timer throttling in browsers does not miss or repeat alerts.
+- Builds as a static Next.js export (`output: 'export'`) deployed to GitHub Pages via GitHub Actions.
+
+## Tech Stack
+
+- **Framework:** Next.js (`15.1.6`, App Router, Static Export), React (`19.0.0`)
+- **UI & Styling:** Tailwind CSS (`3.4.1`), Radix UI (`Dialog`, `Popover`), Lucide Icons, Sonner
+- **Dates & Theme:** `date-fns` (`4.1.0`), `react-day-picker`, `next-themes`
+- **Networking & Auth:** Axios (`1.7.9`), Django REST Framework API, cross-subdomain SSO & CSRF cookies
+- **Deployment:** GitHub Pages (`tasks.asiradnan.com`), GitHub Actions CI/CD
