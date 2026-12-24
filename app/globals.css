@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    color-scheme: light;
+    color-scheme: light dark;
     --background: 0 0% 100%;
     --foreground: 0 0% 0%;
     --card: 0 0% 95.3%;
@@ -28,6 +28,10 @@
     --surface-high: 0 0% 89.4%;
     --surface-highest: 0 0% 82.4%;
     --radius: 0.875rem;
+  }
+
+  .light {
+    color-scheme: light;
   }
 
   .dark {

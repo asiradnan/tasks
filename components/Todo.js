@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Search,
   SearchX,
+  Smartphone,
   UserRound,
   X,
 } from 'lucide-react';
@@ -438,6 +439,15 @@ export default function TodoList() {
               <ThemeToggle />
 
               <Link
+                href="/app/"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/80 bg-card/70 px-2.5 sm:px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring mx-0.5"
+                aria-label="Android App"
+              >
+                <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Android App</span>
+              </Link>
+
+              <Link
                 href="https://accounts.asiradnan.com/users/profile"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -624,7 +634,7 @@ export default function TodoList() {
               Minimalist task manager synced across web and Android.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 text-sm text-muted-foreground">
+          <div className="space-y-2.5 text-sm text-muted-foreground">
             <p>
               Made by{' '}
               <a
@@ -636,6 +646,23 @@ export default function TodoList() {
                 Asir Adnan
               </a>
             </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1">
+              <Link
+                href="/app/"
+                className="inline-flex items-center gap-1.5 text-foreground underline underline-offset-4 hover:opacity-80"
+                onClick={() => setShowAbout(false)}
+              >
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                Android App
+              </Link>
+              <Link
+                href="/app/privacy/"
+                className="text-foreground underline underline-offset-4 hover:opacity-80"
+                onClick={() => setShowAbout(false)}
+              >
+                Privacy Policy
+              </Link>
+            </div>
           </div>
           <div className="mt-2 flex justify-end">
             <Button

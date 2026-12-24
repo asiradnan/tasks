@@ -6,6 +6,13 @@ Live at [tasks.asiradnan.com](https://tasks.asiradnan.com)
 
 Android app on [Google Play](https://play.google.com/store/apps/details?id=com.asiradnan.asirtasks)
 
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/home_light.png" alt="Asir Tasks Web (Light)" width="400" />
+  <img src="screenshots/home_dark.png" alt="Asir Tasks Web (Dark)" width="400" />
+</p>
+
 ## Key Features
 
 - **Quick task capture:** Inline quick-add bar with date and time pickers, Today/Tomorrow shortcuts and automatic Today date assignment when picking a time alone.
