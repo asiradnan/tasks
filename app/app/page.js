@@ -127,28 +127,30 @@ export default function AndroidAppPage() {
           <section className="app-features" aria-label="Features">
             <ul className="app-feature-list" role="list">
               <li>
-                <h2>Offline-first &amp; synced</h2>
+                <h2>Offline-first sync</h2>
                 <p>
-                  Create, edit, and complete tasks offline in local storage, or
-                  sign in to sync automatically across Android and the web.
+                  Create, edit, and complete tasks offline, or sign in to sync
+                  automatically across Android and the web.
                 </p>
               </li>
               <li>
-                <h2>Automatic date sections</h2>
+                <h2>Quick capture &amp; date sections</h2>
                 <p>
-                  Groups tasks into Overdue, Today, Tomorrow, Upcoming, No Date,
-                  and Completed with Today/Tomorrow shortcuts and inline search.
+                  Auto-groups tasks into Overdue, Today, Tomorrow, Upcoming, No
+                  Date, and Completed—with Quick-Add shortcuts, inline search,
+                  swipe-to-complete, and instant undo.
                 </p>
               </li>
               <li>
                 <h2>Actionable reminders</h2>
                 <p>
-                  Exact-alarm due notifications with inline Mark Done and Snooze
-                  15m actions that stay scheduled across device restarts.
+                  Exact-alarm notifications with inline Mark Done and Snooze 15m
+                  actions, deep links, and automatic restore across device
+                  reboots.
                 </p>
               </li>
               <li>
-                <h2>OLED dark &amp; adaptive</h2>
+                <h2>Light &amp; OLED dark themes</h2>
                 <p>
                   Crisp light theme, pure OLED black dark mode, and adaptive
                   layouts for phones and tablets with zero ads or tracking.
@@ -172,7 +174,7 @@ export default function AndroidAppPage() {
               </li>
               <li>
                 <a
-                  href="https://github.com/asiradnan/asirtasks-android"
+                  href="https://github.com/asiradnan/tasks-android"
                   target="_blank"
                   rel="noopener noreferrer"
                 >

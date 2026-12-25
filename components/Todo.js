@@ -646,23 +646,6 @@ export default function TodoList() {
                 Asir Adnan
               </a>
             </p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1">
-              <Link
-                href="/app/"
-                className="inline-flex items-center gap-1.5 text-foreground underline underline-offset-4 hover:opacity-80"
-                onClick={() => setShowAbout(false)}
-              >
-                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                Android App
-              </Link>
-              <Link
-                href="/app/privacy/"
-                className="text-foreground underline underline-offset-4 hover:opacity-80"
-                onClick={() => setShowAbout(false)}
-              >
-                Privacy Policy
-              </Link>
-            </div>
           </div>
           <div className="mt-2 flex justify-end">
             <Button
